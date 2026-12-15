@@ -1,17 +1,23 @@
 <script setup lang="ts">
-import type { BlogPostProps } from '@nuxt/ui';
+import Card from 'primevue/card'
+import Paginator from 'primevue/paginator'
 
+interface BlogPost {
+  title: string
+  description: string
+  image?: string
+  date: string
+}
 
-const posts = ref<BlogPostProps[]>([]);
-let page = ref(0);
-let total = ref(0);
-let perPage = ref(0);
-let post: any;
-let route = useRoute();
-await getPosts(Number(route.query.page) || 1);
+const posts = ref<BlogPost[]>([])
+const page = ref(1)
+const total = ref(0)
+const perPage = ref(10)
+const route = useRoute()
+await getPosts(Number(route.query.page) || 1)
 
-async function getPosts(p: Number){
-  let data: any = await $fetch('http://localhost:8000/api/posts', {
+async function getPosts(p: number) {
+  const data: any = await $fetch('http://localhost:8000/api/posts', {
     query: {
       page: p,
     },
@@ -19,34 +25,48 @@ async function getPosts(p: Number){
       accept: 'application/json',
     }
   });
-  page.value = data.current_page;
-  total.value = data.total;
-  perPage.value = data.per_page;
-  posts.value = [];
-  for(post of data.data) {
-    posts.value.push({
+  page.value = data.current_page
+  total.value = data.total
+  perPage.value = data.per_page
+  posts.value = data.data.map((post: any) => ({
       title: post.title,
       description: post.snippet,
       image: post.images[0]?.path,
       date: post.created_at,
-    });
-  }
+  }))
 }
-function to(page: number) {
-  return {
-    query: {
-      page
-    }
-  }
+
+async function onPageChange(event: { page: number; rows: number }) {
+  await navigateTo({ query: { ...route.query, page: event.page + 1 } })
+  await getPosts(event.page + 1)
 }
 </script>
 <template>
-  <UPagination @update:page="getPosts" :to="to" v-model:page="page" :items-per-page="perPage" :total="total" show-edges :sibling-count="2" />
-  <UBlogPosts class="lg:grid-cols-4">
-    <UBlogPost
-      v-for="(post, index) in posts"
-      :key="index"
-      v-bind="post"
+  <section aria-label="Blog posts">
+    <div v-if="posts.length" class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+      <Card v-for="(post, index) in posts" :key="index" class="overflow-hidden">
+        <template #header>
+          <img v-if="post.image" :src="post.image" :alt="post.title" class="h-48 w-full object-cover" />
+          <div v-else class="flex h-48 items-center justify-center bg-surface-100 text-surface-500 dark:bg-surface-800">
+            No image
+          </div>
+        </template>
+        <template #title>{{ post.title }}</template>
+        <template #subtitle>{{ new Date(post.date).toLocaleDateString() }}</template>
+        <template #content>
+          <p class="line-clamp-4">{{ post.description }}</p>
+        </template>
+      </Card>
+    </div>
+    <p v-else class="py-12 text-center text-surface-500">No posts found.</p>
+
+    <Paginator
+      v-if="total > 0"
+      class="mt-8"
+      :first="(page - 1) * perPage"
+      :rows="perPage"
+      :total-records="total"
+      @page="onPageChange"
     />
-  </UBlogPosts>
+  </section>
 </template>
